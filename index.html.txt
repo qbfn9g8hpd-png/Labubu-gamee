@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Labubu Kek Yakala — 3 Seviye</title>
+<style>
+  :root{ --bg:#071427; --panel:#0b2940; --text:#e6eef8; --accent:#f6c85f; --muted:#9fb6d6; }
+  html,body{height:100%; margin:0; font-family:Inter,Segoe UI,Roboto,Arial; background:linear-gradient(180deg,#071029 0%, #071a2a 100%); color:var(--text);}
+  .wrap{max-width:720px;margin:12px auto;padding:16px;}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  h1{font-size:20px;margin:0}
+  #gamePanel{background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.04); border-radius:10px; padding:10px}
+  canvas{display:block;width:100%;height:auto;background:linear-gradient(180deg,#081427 0%, #09293b 100%); border-radius:8px; touch-action:none;}
+  .hud{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
+  .btn{background:var(--accent);color:#000;border:none;padding:8px 10px;border-radius:8px;font-weight:700;cursor:pointer}
+  .info{font-size:14px; color: #cfe6ff}
+  .small{font-size:13px;color:var(--muted)}
+  footer{margin-top:8px;font-size:12px;color:#88a7c6;text-align:center}
+  .center{display:flex;gap:8px;align-items:center;justify-content:center}
+  .badge{background:rgba(255,255,255,0.04);padding:6px 10px;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Labubu Kek Yakala — 3 Seviye</h1>
+    <div class="small">SVG görseller + seviyeler eklendi</div>
+  </header>
+
+  <div id="gamePanel">
+    <canvas id="c" width="540" height="760"></canvas>
+
+    <div class="hud">
+      <div class="badge info">Seviye: <span id="level">1</span></div>
+      <div class="badge info">Süre: <span id="time">30</span>s</div>
+      <div class="badge info">Skor: <span id="score">0</span></div>
+      <div class="center" style="margin-left:auto">
+        <button id="startBtn" class="btn">Başlat</button>
+        <button id="resetBtn" class="btn" style="margin-left:8px;background:#d1d5db">Sıfırla</button>
+      </div>
+    </div>
+    <div style="margin-top:8px" class="small">Kontroller: Ekrana dokun / tık / boşluk = Labubu zıplar. Ananaslı kek +1, Beyaz Monster +2, Capybara +5. Yanlış -1.</div>
+  </div>
+
+  <footer>Dosyayı indirip tarayıcıda aç — kopyala & yapıştır yeterli.</footer>
+</div>
+
+<script>
+(() => {
+  // --- SVG görseller (inline, data-uri olacak) ---
+  const svg_labubu = `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'>
+  <g transform='translate(0,0)'>
+    <ellipse cx='100' cy='110' rx='70' ry='55' fill='#ffb86b' stroke='#d28b4a' stroke-width='4'/>
+    <circle cx='70' cy='85' r='10' fill='#fff'/><circle cx='130' cy='85' r='10' fill='#fff'/>
+    <circle cx='70' cy='86' r='5' fill='#000'/><circle cx='130' cy='86' r='5' fill='#000'/>
+    <path d='M80 115 q20 18 40 0' stroke='#8b4b2f' stroke-width='4' fill='none' stroke-linecap='round'/>
+    <polygon points='28,70 10,50 44,60' fill='#ffb86b' stroke='#d28b4a' stroke-width='3'/>
+    <polygon points='172,70 190,50 156,60' fill='#ffb86b' stroke='#d28b4a' stroke-width='3'/>
+  </g>
+</svg>`;
+
+  const svg_capy = `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='120' viewBox='0 0 200 120'>
+  <g>
+    <ellipse cx='100' cy='72' rx='72' ry='38' fill='#c49d6c'/>
+    <circle cx='72' cy='62' r='8' fill='#fff'/><circle cx='128' cy='62' r='8' fill='#fff'/>
+    <circle cx='72' cy='64' r='4' fill='#000'/><circle cx='128' cy='64' r='4' fill='#000'/>
+    <rect x='60' y='88' width='80' height='14' rx='7' fill='#6b4f3b'/>
+  </g>
+</svg>`;
+
+  const svg_monster = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='160' viewBox='0 0 120 160'>
+  <g>
+    <rect x='18' y='10' width='84' height='120' rx='18' fill='#ffffff' stroke='#dcdcdc' stroke-width='3'/>
+    <rect x='36' y='0' width='48' height='20' rx='6' fill='#f3f3f3' stroke='#bfbfbf'/>
+    <circle cx='60' cy='60' r='6' fill='#000'/><rect x='48' y='80' width='24' height='6' rx='3' fill='#000'/>
+    <text x='60' y='120' font-size='12' text-anchor='middle' fill='#8b8b8b'>MON</text>
+  </g>
+</svg>`;
+
+  const svg_cake = `<svg xmlns='http://www.w3.org/2000/svg' width='140' height='120' viewBox='0 0 140 120'>
+  <g>
+    <rect x='6' y='50' width='128' height='58' rx='12' fill='#f7d9a7' stroke='#e0b777' stroke-width='2'/>
+    <rect x='20' y='32' width='100' height='26' rx='10' fill='#ffd56b' stroke='#e0b777'/>
+    <g fill='#e5a83b' transform='translate(40,68) rotate(6)'>
+      <circle cx='-5' cy='-5' r='3'/><circle cx='12' cy='6' r='3'/><circle cx='34' cy='-2' r='3'/>
+    </g>
+    <text x='70' y='76' font-size='12' text-anchor='middle' fill='#a76b2f'>Ananaslı Kek</text>
+  </g>
+</svg>`;
+
+  function dataURIFromSVG(svg) {
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  const images = {
+    labubu: dataURIFromSVG(svg_labubu),
+    capy: dataURIFromSVG(svg_capy),
+    monster: dataURIFromSVG(svg_monster),
+    cake: dataURIFromSVG(svg_cake)
+  };
+
+  // --- Canvas setup ---
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const DPR = Math.max(1, window.devicePixelRatio || 1);
+  const W = canvas.width;
+  const H = canvas.height;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(DPR, DPR);
+
+  // HUD elements
+  const timeEl = document.getElementById('time');
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  // load images
+  const imgs = {};
+  let loaded = 0;
+  const keys = Object.keys(images);
+  for (const k of keys) {
+    imgs[k] = new Image();
+    imgs[k].src = images[k];
+    imgs[k].onload = () => {
+      loaded++;
+      if (loaded === keys.length) drawStartScreen();
+    };
+  }
+
+  // --- Game state & settings ---
+  let running = false;
+  let score = 0;
+  let timeLeft = 30; // per level
+  let lastSpawn = 0;
+  let spawnIntervalBase = 1000; // ms (will be modified by level)
+  let spawnInterval = spawnIntervalBase;
+  let speedMultiplier = 1;
+  let lastTick = 0;
+  let objects = [];
+  let pops = [];
+  let level = 1;
+  const MAX_LEVEL = 3;
+  const levelDurations = [30, 30, 30]; // seconds per level
+
+  // Level difficulty modifiers
+  const levelSettings = {
+    1: { spawnMultiplier: 1.0, speedMult: 1.0 },
+    2: { spawnMultiplier: 0.75, speedMult: 1.25 },
+    3: { spawnMultiplier: 0.55, speedMult: 1.5 }
+  };
+
+  // Player (Labubu)
+  const labubu = {
+    x: W/2 - 50,
+    y: H - 140,
+    w: 100,
+    h: 100,
+    vy: 0,
+    ground: H - 40,
+    jumping: false
+  };
+
+  // object types
+  const types = [
+    {id:'kek', img:'cake', score:1, w:64, h:64},
+    {id:'monster', img:'monster', score:2, w:56, h:100},
+    {id:'capy', img:'capy', score:5, w:86, h:56},
+    {id:'trash', img:'cake', score:-1, w:40, h:32}
+  ];
+
+  // --- Helpers ---
+  function rectOverlap(a,b){
+    return !(a.x + a.w < b.x || a.x > b.x + b.w || a.y + a.h < b.y || a.y > b.y + b.h);
+  }
+
+  function updateHUD(){
+    timeEl.textContent = Math.ceil(timeLeft);
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+  }
+
+  // spawn object using level settings
+  function spawnObject() {
+    const r = Math.random();
+    let type;
+    if (r < 0.55) type = types[0]; // kek
+    else if (r < 0.8) type = types[1]; // monster
+    else if (r < 0.94) type = types[2]; // capy
+    else type = types[3]; // trash
+
+    const sett = levelSettings[level] || levelSettings[1];
+    const obj = {
+      id: type.id,
+      img: type.img,
+      score: type.score,
+      w: type.w,
+      h: type.h,
+      x: 12 + Math.random()*(W - 24 - type.w),
+      y: -type.h - 10,
+      vy: (80 * sett.speedMult) + Math.random()*40,
+      rot: (Math.random()-0.5) * 0.4,
+      rotSpeed: (Math.random()-0.5) * 0.02
+    };
+    objects.push(obj);
+  }
+
+  function spawnPop(x,y) {
+    for (let i=0;i<10;i++) pops.push({x, y, vx:(Math.random()-0.5)*3, vy:(Math.random()-1.5)*3, life:30 + Math.random()*20});
+  }
+
+  function advanceLevel() {
+    if (level < MAX_LEVEL) {
+      level++;
+      timeLeft = levelDurations[level-1];
+      // clear current objects, small pause visual
+      objects = [];
+      pops = [];
+      showTransientMessage('Seviye ' + level + ' başladı!', 1200);
+      // adapt spawnInterval
+      spawnInterval = Math.max(300, spawnIntervalBase * levelSettings[level].spawnMultiplier);
+      updateHUD();
+      // continue running
+      lastTick = performance.now();
+      lastSpawn = performance.now();
+      requestAnimationFrame(loop);
+    } else {
+      // final end
+      running = false;
+      showGameOver();
+    }
+  }
+
+  // --- Drawing functions ---
+  function drawStartScreen(){
+    ctx.clearRect(0,0,W,H);
+    const grd = ctx.createLinearGradient(0,0,0,H);
+    grd.addColorStop(0, '#081427'); grd.addColorStop(1, '#0b2940');
+    ctx.fillStyle = grd; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = '28px Arial'; ctx.fillText('Labubu Kek Yakala', W/2, H/2 - 80);
+    ctx.font = '16px Arial'; ctx.fillText('Ekrana tıkla / dokun / boşluk = zıpla', W/2, H/2 - 48);
+    // sample images
+    ctx.drawImage(imgs.labubu, W/2 - 180, H/2 - 30, 80, 80);
+    ctx.drawImage(imgs.cake, W/2 - 60, H/2 - 30, 64, 64);
+    ctx.drawImage(imgs.monster, W/2 + 12, H/2 - 50, 42, 74);
+    ctx.drawImage(imgs.capy, W/2 + 90, H/2 - 20, 64, 42);
+    ctx.font = '14px Arial';
+    ctx.fillText('Ananaslı kek +1  •  Beyaz Monster +2  •  Capybara +5', W/2, H/2 + 60);
+    ctx.fillText('Yanlış yakalarsan -1', W/2, H/2 + 86);
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    const grd = ctx.createLinearGradient(0,0,0,H);
+    grd.addColorStop(0,'#081427'); grd.addColorStop(1,'#0b2940');
+    ctx.fillStyle = grd; ctx.fillRect(0,0,W,H);
+
+    // ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, labubu.ground + labubu.h - 14, W, 34);
+
+    // draw objects
+    for (const o of objects) {
+      ctx.save();
+      ctx.translate(o.x + o.w/2, o.y + o.h/2);
+      ctx.rotate(o.rot);
+      const img = imgs[o.img];
+      ctx.drawImage(img, -o.w/2, -o.h/2, o.w, o.h);
+      ctx.restore();
+    }
+
+    // pops
+    for (let i = pops.length-1; i>=0; i--) {
+      const p = pops[i];
+      ctx.fillStyle = 'rgba(255,255,255,' + (p.life/60) + ')';
+      ctx.fillRect(p.x-2, p.y-2, 4, 4);
+      p.x += p.vx; p.y += p.vy; p.vy += 0.06; p.life -= 1;
+      if (p.life <= 0) pops.splice(i,1);
+    }
+
+    // draw labubu (player)
+    ctx.drawImage(imgs.labubu, labubu.x, labubu.y, labubu.w, labubu.h);
+
+    // HUD small
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(12,12,180,44);
+    ctx.fillStyle = '#fff'; ctx.font = '16px Arial'; ctx.textAlign = 'left';
+    ctx.fillText(`Skor: ${score}`, 18, 36);
+    ctx.fillText(`Seviye: ${level}`, 110, 36);
+  }
+
+  // transient message
+  let transient = null;
+  function showTransientMessage(text, duration=1000) {
+    transient = {text, life: duration/16};
+    const tick = () => {
+      if (!transient) return;
+      draw(); // redraw scene below
+      // overlay message
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(W/2 - 170, H/2 - 60, 340, 100);
+      ctx.fillStyle = '#fff'; ctx.textAlign='center'; ctx.font = '20px Arial';
+      ctx.fillText(transient.text, W/2, H/2 - 20);
+      ctx.font = '14px Arial'; ctx.fillText('Hazırlan...', W/2, H/2 + 10);
+      transient.life -= 1;
+      if (transient.life <= 0) transient = null;
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // game over
+  function showGameOver() {
+    draw();
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = '32px Arial'; ctx.fillText('Oyun Bitti!', W/2, H/2 - 40);
+    ctx.font = '20px Arial'; ctx.fillText(`Toplam Skor: ${score}`, W/2, H/2);
+    ctx.font = '14px Arial'; ctx.fillText('Tekrar oynamak için Başlat\'a bas', W/2, H/2 + 40);
+  }
+
+  // --- Game loop ---
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min(40, ts - lastTick);
+    lastTick = ts;
+
+    // time
+    timeLeft -= dt/1000;
+    if (timeLeft <= 0) {
+      // level up or finish
+      advanceLevel();
+      return;
+    }
+
+    // spawn logic: interval decreases with level
+    if (ts - lastSpawn > spawnInterval) {
+      spawnObject();
+      lastSpawn = ts;
+      spawnInterval = Math.max(250, spawnInterval * 0.985); // mild accel within level
+    }
+
+    // labubu physics
+    const GRAV = 0.0035 * DPR * 60;
+    labubu.vy += GRAV * dt;
+    labubu.y += labubu.vy * dt / 16;
+    if (labubu.y + labubu.h >= labubu.ground) {
+      labubu.y = labubu.ground - labubu.h;
+      labubu.vy = 0;
+      labubu.jumping = false;
+    }
+
+    // update objects
+    for (let i = objects.length-1; i >= 0; i--) {
+      const o = objects[i];
+      o.vy += 0.02 * dt;
+      o.y += o.vy * dt / 16;
+      o.rot += o.rotSpeed * dt / 16;
+
+      const objBox = {x:o.x, y:o.y, w:o.w, h:o.h};
+      const labBox = {x:labubu.x, y:labubu.y, w:labubu.w, h:labubu.h};
+      if (rectOverlap(objBox, labBox)) {
+        score += o.score;
+        if (score < 0) score = 0;
+        spawnPop(o.x + o.w/2, o.y + o.h/2);
+        objects.splice(i,1);
+        continue;
+      }
+      if (o.y > H + 80) objects.splice(i,1);
+    }
+
+    draw();
+    updateHUD();
+    requestAnimationFrame(loop);
+  }
+
+  // start / reset
+  function resetGame() {
+    running = false;
+    score = 0;
+    level = 1;
+    timeLeft = levelDurations[0];
+    spawnIntervalBase = 1000;
+    spawnInterval = spawnIntervalBase * levelSettings[level].spawnMultiplier;
+    speedMultiplier = 1;
+    objects = [];
+    pops = [];
+    labubu.x = W/2 - labubu.w/2;
+    labubu.y = labubu.ground - labubu.h;
+    labubu.vy = 0;
+    labubu.jumping = false;
+    updateHUD();
+    drawStartScreen();
+  }
+
+  function startGame() {
+    if (running) return;
+    // init level settings
+    level = 1;
+    timeLeft = levelDurations[0];
+    spawnIntervalBase = 1000;
+    spawnInterval = spawnIntervalBase * levelSettings[level].spawnMultiplier;
+    running = true;
+    lastTick = performance.now();
+    lastSpawn = performance.now();
+    score = 0;
+    updateHUD();
+    requestAnimationFrame(loop);
+  }
+
+  // jump control
+  function jump() {
+    if (!running) return;
+    if (!labubu.jumping) {
+      labubu.vy = -10 * levelSettings[level].speedMult;
+      labubu.jumping = true;
+    }
+  }
+
+  // events
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!running) startGame();
+    jump();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!running) startGame();
+      jump();
+    }
+  });
+  startBtn.addEventListener('click', startGame);
+  resetBtn.addEventListener('click', resetGame);
+
+  // initial draw
+  resetGame();
+
+})();
+</script>
+</body>
+</html>
